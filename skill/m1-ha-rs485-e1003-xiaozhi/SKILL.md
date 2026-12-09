@@ -20,13 +20,14 @@ Use this skill whenever asked to deploy, re-flash, wire, or troubleshoot the M1 
   - Grounding: **RS485 `GND` terminal MUST connect to `12V-`**
   - Direction timing (ESP-IDF): Drive `GPIO3` manually (`turn_on` -> `300us` -> `write_array` -> `flush()` -> `200us` -> `turn_off`). Do NOT use `modbus: flow_control_pin` (truncates CRC) or long post-flush delays (clips slave response).
 - **RS485 Devices (`9600 bps, 8N1`)**:
-  - `XY-MD02` (Temp/Humidity, addr `01`): `01 03 00 00 00 02 C4 0B` -> 9-byte reply `01 03 04 HH HL TH TL CRCL CRCH` (`Humidity = U_WORD * 0.1`, `Temp = S_WORD * 0.1`).
-  - `DN-100R3` (Tricolor Lamp, factory addr `01` -> **move to `05`**):
+  - `XY-MD02` (Temp/Humidity, addr `01`):
+    - Read Temp/Hum (FC `03`, Reg `0x0000` Hum / `0x0001` Temp): `01 03 00 00 00 02 C4 0B` -> 9-byte reply `01 03 04 HH HL TH TL CRCL CRCH` (`Humidity = U_WORD * 0.1`, `Temp = S_WORD * 0.1`, negative temp uses two's complement e.g. `0xFF9B = -10.1C`).
+    - Change addr register `0x0100` (FC `06`, e.g. `01->02`, power-cycle required): `01 06 01 00 00 02 09 F7`; baud register `0x0101` (`257`).
+  - `DN-100R3` (Tricolor Lamp, factory addr `01` -> **move to `05`**; broadcasts 2 bytes on power-on where byte 0 = current addr ID):
     - Change addr `01->05` (disconnect MD02 first!): `01 06 00 02 00 05 E8 09`
-    - Red ON (`05`): `05 05 00 00 FF 00 8D BE`
-    - Green/Yellow ON (`05`): `05 05 00 01 FF 00 DC 7E`
-    - Blue ON (`05`): `05 05 00 02 FF 00 2C 7E`
-    - OFF (`05`): `05 05 00 04 00 00 8D 8F`
+    - Solid ON (`05`): Red `05 05 00 00 FF 00 8D BE` | Green/Yellow `05 05 00 01 FF 00 DC 7E` | Blue `05 05 00 02 FF 00 2C 7E` | OFF `05 05 00 04 00 00 8D 8F`
+    - Blink (`05`, coils `0x0010–0x0012`): Red `05 05 00 10 FF 00 8C 7B` | Green/Yellow `05 05 00 11 FF 00 DD BB` | Blue `05 05 00 12 FF 00 2D BB` (Factory `01`: `8D FF` / `DC 3F` / `2C 3F`)
+    - Query status (FC `01`): Addr `01` `01 01 00 00 00 00 3C 0A` | Addr `05` `05 01 00 00 00 00 3D 8E` (reply payload `00 01/02/04` = Solid R/G/B; `01/02/04 00` = Blink R/G/B)
 - **reTerminal E1003 (10.3" IT8951 1872x1404 + GT911)**:
   - `board: seeed_xiao_esp32s3`, `psram: mode: octal`, `spi: clk=GPIO7, mosi=GPIO9, miso=GPIO8`, `i2c: scl=GPIO20, sda=GPIO19`, `buzzer: GPIO45`
   - `display: platform: it8951, model: seeed-reterminal-e1003, transform: mirror_x: true`
