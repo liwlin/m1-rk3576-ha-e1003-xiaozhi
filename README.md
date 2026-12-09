@@ -1,7 +1,34 @@
 # reComputer RK3576-30 · M1 设备互联与智能管控项目
 
 > 对应课程：《先锋官集训营 · 学员交互手册》— **M1 设备互联与智能管控**  
-> 核心目标：把不同品牌的现场传感与执行设备接入本地 Home Assistant 中枢，实现数据不出内网、断外网仍可看可控。
+> 核心目标：把不同品牌的现场传感与执行设备接入本地 Home Assistant 中枢，实现数据不出内网、断外网仍可看可控，并打通 **reTerminal E1003 墨水屏触控** 与 **小智 AI MCP 语音控制及灯光编排**。
+
+---
+
+## 🚀 AI 一键接管快速开始（无需手动配置）
+
+如果你在新电脑上使用 **Antigravity / Claude Code / Codex / Cursor** 等 PC Agent，**不需要手动敲任何命令或改配置文件**。
+只需把下面这段提示词复制发给你的 AI 助手（把 `<>` 里的现场信息换成你的实际值；如果不想填密码，让 AI 现场询问你即可），AI 会自动读取本仓库的 [Agent Skill](skill/m1-ha-rs485-e1003-xiaozhi/SKILL.md) 与 [完整部署手册](DEVELOPER_DEPLOYMENT_GUIDE.md)，全自动完成 RK3576 免密登录、Docker HA 部署、XIAO 485 烧录、三色灯改地址 `05`、E1003 墨水屏 UI 烧录以及小智 AI MCP 启动：
+
+```text
+请先完整阅读本仓库的 skill/m1-ha-rs485-e1003-xiaozhi/SKILL.md 和 DEVELOPER_DEPLOYMENT_GUIDE.md，
+然后全权接管并帮我在这台电脑上完成整套 M1 硬件与软件的端到端部署（无需我手动改配置，需要插拔硬件或断电接线时再提示我）：
+
+1. 目标硬件环境：
+   - RK3576 主机 IP：<填 RK3576 IP，如 192.168.10.59>（用户 seeed，首次配置 SSH 免密时会需要我输入一次密码）
+   - 2.4G Wi-Fi：<填 2.4G Wi-Fi 名称>（密码若 RK3576 已连上可直接从 RK3576 读取，否则向我询问，禁止打印明文）
+   - XIAO ESP32-S3 + RS485 V1.0 扩展板、reTerminal E1003 墨水屏：均已（或将按你提示）通过 USB 连到本机
+   - 小智 AI MCP 接入点：<可选，直接粘贴小智控制台复制的完整 wss://api.xiaozhi.me/mcp/?token=... 地址>
+
+2. 请按以下顺序自动执行并逐项验收：
+   - 配置 RK3576 免密 SSH 别名，部署 Docker Home Assistant（含局域网免密登录与 M1 Control 看板）；
+   - 自动检测串口，编译烧录 XIAO ESP32-S3（485 桥）并验证连网与 HA 接入；
+   - 引导我单挂三色灯将 DN-100R3 地址从 01 改为 05，再接回 XY-MD02 温湿度模块并实测温湿度与三色灯共存；
+   - 编译烧录 reTerminal E1003 专属 M1 触控 UI，自动在 HA 中接入并开启 allow_service_calls 权限；
+   - 启动小智 AI MCP 后台服务（支持语音控制三色灯、查温湿度、多步骤灯光编排）并自测通过。
+```
+
+> **给其他仓库/全局 Agent 安装本 Skill**：将 [skill/m1-ha-rs485-e1003-xiaozhi/SKILL.md](skill/m1-ha-rs485-e1003-xiaozhi/SKILL.md) 复制到你的工作区 `.agents/skills/m1-ha-rs485-e1003-xiaozhi/` 目录，Agent 即可在任意会话中自动识别并接管部署。
 
 ---
 
