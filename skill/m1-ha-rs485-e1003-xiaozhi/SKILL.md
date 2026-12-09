@@ -38,9 +38,12 @@ Use this skill whenever asked to deploy, re-flash, wire, or troubleshoot the M1 
    - Ensure `uv` is installed and install ESPHome: `uv tool install --python 3.12 esphome`.
    - Clear dead local proxy env vars (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`) if any.
    - Always set pure-ASCII `build_path: C:/esphome-build/<project>` on Windows to prevent ESP-IDF `sdkconfig.h` path errors.
-2. **Home Assistant (`RK3576`)**:
-   - Run Docker container `homeassistant` with `--network=host`.
-   - Add `trusted_networks` (`allow_bypass_login: true`) for local LAN convenience and deploy `m1-control.yaml`.
+2. **RK3576 Passwordless SSH & Home Assistant (Docker)**:
+   - Configure ed25519 passwordless SSH (`~/.ssh/authorized_keys` + `Host rk3576` alias in `~/.ssh/config`, never store plaintext passwords).
+   - Deploy HA container with `--network=host` and `docker.m.daocloud.io/homeassistant/home-assistant:stable` (China mirror), mounting `/home/seeed/homeassistant:/config`.
+   - Note: `/home/seeed/homeassistant/configuration.yaml` is owned by `root` inside Docker — edit it via `docker exec -i homeassistant python3 ...` to avoid host `PermissionError`.
+   - Add `homeassistant.auth_providers` with `trusted_networks` (`192.168.10.0/24`, `allow_bypass_login: true`) + `m1-control.yaml` dashboard, then `docker restart homeassistant` and verify HTTP 200 on `:8123`.
+   - Note dual NICs (`end0` wired + `wlan0` Wi-Fi): if wired IP times out, switch to `wlan0` IP.
 3. **Flash `XIAO ESP32-S3`**:
    - Create `firmware/xiao-esp32s3-rs485/secrets.yaml` from `secrets.example.yaml` (2.4G Wi-Fi matching RK3576).
    - Flash via `esphome run --no-logs --device <COMx> firmware/xiao-esp32s3-rs485/xiao-rs485-bridge.yaml`.

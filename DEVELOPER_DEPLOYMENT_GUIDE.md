@@ -92,15 +92,80 @@
    $env:HTTP_PROXY=""; $env:HTTPS_PROXY=""; $env:ALL_PROXY=""
    ```
 
-### Step 2：部署 Home Assistant（RK3576 Docker）
-在 RK3576 上启动 `homeassistant` 容器（`--network=host`，配置挂载 `/home/seeed/homeassistant`）：
-```bash
-docker run -d --name homeassistant --restart=unless-stopped \
-  --network=host -v /home/seeed/homeassistant:/config \
-  homeassistant/home-assistant:stable
+### Step 2：RK3576 免密 SSH 与 Home Assistant（Docker）一键部署
+
+#### 2.1 配置 RK3576 免密 SSH 别名（Windows PowerShell）
+> 避免在脚本、文档或 Agent 对话中存放明文密码，优先配置 SSH 公钥免密与快捷别名 `rk3576`。
+
+```powershell
+# 1. 如本机尚无 SSH 密钥，先生成一对 ed25519 密钥（一路回车即可）
+if (-not (Test-Path "$env:USERPROFILE\.ssh\id_ed25519.pub")) {
+  ssh-keygen -t ed25519 -N "" -f "$env:USERPROFILE\.ssh\id_ed25519"
+}
+
+# 2. 将公钥推送到 RK3576（将 <RK_IP> 替换为 RK3576 的 Wi-Fi/有线 IP，输入一次登录密码）
+$RK_IP = "192.168.10.59"
+$pub = Get-Content "$env:USERPROFILE\.ssh\id_ed25519.pub" -Raw
+ssh seeed@$RK_IP "mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '$($pub.Trim())' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+
+# 3. 写入 ~/.ssh/config 快捷别名（后续直接 ssh rk3576 免密直连）
+@"
+Host rk3576
+    HostName $RK_IP
+    User seeed
+    IdentityFile ~/.ssh/id_ed25519
+"@ | Add-Content -Encoding UTF8 "$env:USERPROFILE\.ssh\config"
+
+# 4. 验证免密登录
+ssh -o BatchMode=yes rk3576 "hostname && ip -4 -br addr"
 ```
-- 将 `ha-config/configuration.example.yaml` 合并入 `/config/configuration.yaml`（开启 `trusted_networks` 局域网免密登录与 `m1-control` 看板）；
-- 将 `ha-config/m1-control.yaml` 复制到 `/config/m1-control.yaml` 并重启容器。
+> **双网口提示**：RK3576 同时具备有线口 `end0` 与无线口 `wlan0`。若拔掉网线后旧 IP 超时，改用 `wlan0` 的 Wi-Fi IP 访问 SSH 与 HA 即可。
+
+#### 2.2 在 RK3576 上部署 Home Assistant（Docker + 国内镜像源）
+```bash
+# SSH 进入 RK3576 后执行（若尚未安装 Docker，先运行 curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker $USER）
+mkdir -p /home/seeed/homeassistant
+
+docker run -d --name homeassistant --restart=unless-stopped \
+  --network=host \
+  -e TZ=Asia/Shanghai \
+  -v /home/seeed/homeassistant:/config \
+  docker.m.daocloud.io/homeassistant/home-assistant:stable
+
+# 验证 8123 端口启动就绪（返回 200 或 302 即正常）
+for i in $(seq 1 15); do
+  code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8123/)
+  [ "$code" != "000" ] && echo "HA_READY HTTP=$code" && break
+  sleep 2
+done
+```
+
+#### 2.3 开启 Home Assistant 局域网免密登录（`trusted_networks`）与 `M1 Control` 看板
+> **权限坑提示**：Docker 启动后 `/home/seeed/homeassistant/configuration.yaml` 属主为 `root`，宿主机普通用户直接写会报 `PermissionError`，建议通过 `docker exec` 在容器内修改：
+
+```bash
+# 1. 复制 M1 Control 看板配置到 RK3576
+scp ha-config/m1-control.yaml rk3576:/home/seeed/homeassistant/m1-control.yaml
+
+# 2. 在容器内写入 trusted_networks（局域网 192.168.10.0/24 免密直登）与 m1-control 看板声明
+ssh rk3576 'docker exec -i homeassistant python3 -c "
+p = \"/config/configuration.yaml\"
+txt = open(p, encoding=\"utf-8\").read()
+if \"trusted_networks\" not in txt:
+    block = \"\"\"homeassistant:
+  auth_providers:
+    - type: trusted_networks
+      trusted_networks:
+        - 192.168.10.0/24
+        - 127.0.0.1
+      allow_bypass_login: true
+    - type: homeassistant
+\"\"\"
+    open(p, \"w\", encoding=\"utf-8\").write(block + \"\n\" + txt)
+    print(\"TRUSTED_NETWORKS_OK\")
+" && docker restart homeassistant'
+```
+*(完整配置可对照 [ha-config/configuration.example.yaml](ha-config/configuration.example.yaml) 与 [ha-config/m1-control.yaml](ha-config/m1-control.yaml)。首次打开 `http://<RK_IP>:8123` 完成向导建号后，刷新即可在局域网内免密直接进入看板。)*
 
 ### Step 3：编译烧录 XIAO ESP32-S3（485 桥）
 1. 复制 `firmware/xiao-esp32s3-rs485/secrets.example.yaml` 为 `secrets.yaml`，填入与 RK3576 同局域网的 **2.4G Wi-Fi** 名称与密码；
