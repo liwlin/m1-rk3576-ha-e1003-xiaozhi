@@ -42,3 +42,23 @@ reTerminal E1003 10.3" 电子纸触控看板（状态显示 + 双向控制）
 - **Home Assistant**：Docker 容器 `homeassistant`（`--network=host`，配置目录 `/home/seeed/homeassistant`，开机自启）
 - **看板访问地址**：`http://192.168.10.59:8123`
 
+---
+
+## 五、系统界面与实机接线展示
+
+### 1. Home Assistant `M1 Control` 实时看板
+![Home Assistant M1 Control Dashboard](docs/images/ha-m1-control-dashboard.png)
+
+### 2. reTerminal E1003（10.3" 1872×1404 墨水屏）专属 M1 触控 UI
+![reTerminal E1003 M1 Touch UI](docs/images/e1003-m1-ui-preview.png)
+
+### 3. 硬件台架与 XIAO RS485 V1.0 正反面接线参考
+| 整机台架连接 | XIAO RS485 V1.0 正面与拨动开关 | XIAO RS485 V1.0 背面丝印 |
+|---|---|---|
+| ![Hardware Bench Wiring](docs/images/hardware-bench-wiring.jpg) | ![XIAO RS485 Front](docs/images/xiao-rs485-board-front.jpg) | ![XIAO RS485 Back](docs/images/xiao-rs485-board-back.jpg) |
+
+### 4. RS485 外设通信协议参考
+- 详见 [DEVELOPER_DEPLOYMENT_GUIDE.md](DEVELOPER_DEPLOYMENT_GUIDE.md) 及 `docs/images/protocol-*.jpg`
+- 跨 PC Agent 复用 Skill：[skill/m1-ha-rs485-e1003-xiaozhi/SKILL.md](skill/m1-ha-rs485-e1003-xiaozhi/SKILL.md)
+- 小智 AI MCP 语音控制与灯光编排：[xiaozhi-mcp/README.md](xiaozhi-mcp/README.md)
+
