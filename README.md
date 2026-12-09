@@ -1,3 +1,7 @@
+<p align="center">
+  <strong>简体中文</strong> | <a href="README.en.md">English</a>
+</p>
+
 # reComputer RK3576-30 · M1 设备互联与智能管控项目
 
 > 对应课程：《先锋官集训营 · 学员交互手册》— **M1 设备互联与智能管控**  
