@@ -1,0 +1,115 @@
+﻿title: M1 Control
+views:
+  - title: M1 设备互联与智能管控
+    path: m1-overview
+    icon: mdi:home-automation
+    cards:
+      - type: horizontal-stack
+        cards:
+          - type: gauge
+            entity: sensor.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_temperature_xian_chang_wen_du
+            name: 现场温度 (XY-MD02)
+            min: 0
+            max: 50
+            severity:
+              green: 18
+              yellow: 28
+              red: 35
+          - type: gauge
+            entity: sensor.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_humidity_xian_chang_shi_du
+            name: 现场湿度 (XY-MD02)
+            min: 0
+            max: 100
+            severity:
+              green: 35
+              yellow: 70
+              red: 85
+
+      - type: horizontal-stack
+        cards:
+          - type: button
+            entity: button.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_lamp_red_hong_deng_chang_liang
+            name: 红灯常亮
+            icon: mdi:alarm-light
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_lamp_red_hong_deng_chang_liang
+          - type: button
+            entity: button.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_lamp_green_lu_huang_deng_chang_liang
+            name: 绿/黄灯常亮
+            icon: mdi:alert-circle
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_lamp_green_lu_huang_deng_chang_liang
+          - type: button
+            entity: button.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_lamp_blue_lan_deng_chang_liang
+            name: 蓝灯常亮
+            icon: mdi:check-circle
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_lamp_blue_lan_deng_chang_liang
+          - type: button
+            entity: button.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_lamp_off_guan_deng
+            name: 关灯
+            icon: mdi:lightbulb-off
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_lamp_off_guan_deng
+
+      - type: entities
+        title: L2 温度超限自动亮红灯控制
+        show_header_toggle: false
+        entities:
+          - entity: input_number.m1_temp_alarm_threshold
+            name: 温度报警阈值（拖动可实时调整）
+          - entity: automation.m1_wen_du_chao_xian_zi_dong_liang_hong_deng
+            name: 温度超限自动亮红灯
+          - entity: automation.m1_wen_du_hui_luo_hui_fu_lu_deng
+            name: 温度回落自动恢复绿灯
+
+      - type: history-graph
+        title: 实时温湿度趋势（捂手测试留证）
+        hours_to_show: 1
+        entities:
+          - entity: sensor.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_temperature_xian_chang_wen_du
+            name: XY-MD02 现场温度
+          - entity: sensor.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_humidity_xian_chang_shi_du
+            name: XY-MD02 现场湿度
+          - entity: sensor.e1003_smart_workspace_18767c_e1003_smart_workspace_temperature
+            name: E1003 面板温度
+
+      - type: entities
+        title: reTerminal E1003 面板与环境传感
+        show_header_toggle: false
+        entities:
+          - entity: sensor.e1003_smart_workspace_18767c_e1003_smart_workspace_temperature
+            name: E1003 温度
+          - entity: sensor.e1003_smart_workspace_18767c_e1003_smart_workspace_humidity
+            name: E1003 湿度
+          - entity: text.e1003_smart_workspace_18767c_e1003_smart_workspace_clock_message
+            name: 屏幕提示消息
+          - entity: binary_sensor.sbmo_103z_7ebc_motion
+            name: SBMO-103Z 人体运动
+          - entity: sensor.sbmo_103z_7ebc_light_level
+            name: SBMO-103Z 光照级别
+
+      - type: markdown
+        title: M1 核心链路与红线
+        content: |
+          **核心信号链路**：
+          `现场设备 (XY-MD02 / DN-100R3)` → `XIAO ESP32-C6 + 485 桥` → `Home Assistant (RK3576)` → `reTerminal E1003 面板`
+
+          - **数据不出内网**：纯局域网运行，断外网仍可看可控
+          - **安全红线**：不碰强电端子｜断电再接 RS485｜485 扩展板 GND 与 12V 负极共地

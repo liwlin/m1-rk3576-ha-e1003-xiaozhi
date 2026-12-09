@@ -1,0 +1,436 @@
+substitutions:
+  device_name: reterminal-e1003-m1
+  friendly_name: "M1 墨水屏控制面板"
+  ha_temp_entity: sensor.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_temperature_xian_chang_wen_du
+  ha_hum_entity: sensor.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_humidity_xian_chang_shi_du
+  ha_btn_red: button.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_lamp_red_hong_deng_chang_liang
+  ha_btn_green: button.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_lamp_green_lu_huang_deng_chang_liang
+  ha_btn_blue: button.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_lamp_blue_lan_deng_chang_liang
+  ha_btn_off: button.m1_rs485_wen_shi_du_yu_san_se_deng_qiao_lamp_off_guan_deng
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  build_path: C:/esphome-build/e1003-m1-panel
+  on_boot:
+    priority: -100
+    then:
+      - delay: 2s
+      - it8951.update:
+          id: epaper_display
+          mode: GC16
+      - lambda: |-
+          id(ui_ready) = true;
+
+esp32:
+  board: seeed_xiao_esp32s3
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+
+logger:
+  hardware_uart: UART0
+  level: INFO
+
+api:
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+globals:
+  - id: ui_ready
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: lamp_mode
+    type: int
+    restore_value: no
+    initial_value: '0'   # 0=OFF, 1=RED, 2=GREEN, 3=BLUE
+  - id: last_color_mode
+    type: int
+    restore_value: no
+    initial_value: '1'
+  - id: lamp_brightness
+    type: int
+    restore_value: no
+    initial_value: '100' # 0, 25, 50, 75, 100
+  - id: ui_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+font:
+  - file: "C:/Windows/Fonts/simhei.ttf"
+    id: font_title
+    size: 46
+    glyphs: "设备互联与智能管控实时看板·()-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz "
+  - file: "C:/Windows/Fonts/simhei.ttf"
+    id: font_cn_med
+    size: 34
+    glyphs: "现场温度湿三色信号灯控制盘与亮调节红绿黄蓝常关刷新屏幕当前状态正高告警数据不出内网地址同步等待连接离线开百分比点击各档位快速切换为触，。·()/:°%.,|>=<— -+0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+  - file: "C:/Windows/Fonts/simhei.ttf"
+    id: font_cn_big
+    size: 44
+    glyphs: "红灯常亮绿黄蓝关当前状态度/0123456789% "
+  - file: "C:/Windows/Fonts/arialbd.ttf"
+    id: font_num_huge
+    size: 136
+  - file: "C:/Windows/Fonts/arialbd.ttf"
+    id: font_clock
+    size: 56
+
+spi:
+  id: epaper_spi_bus
+  clk_pin: GPIO7
+  mosi_pin: GPIO9
+  miso_pin: GPIO8
+
+i2c:
+  scl: GPIO20
+  sda: GPIO19
+
+output:
+  - platform: ledc
+    pin: GPIO45
+    id: buzzer_pwm
+    frequency: 1200Hz
+
+light:
+  - platform: monochromatic
+    output: buzzer_pwm
+    id: buzzer
+    internal: true
+    default_transition_length: 0s
+
+script:
+  - id: beep_short
+    then:
+      - light.turn_on:
+          id: buzzer
+          brightness: 40%
+      - delay: 50ms
+      - light.turn_off: buzzer
+
+  - id: refresh_du
+    then:
+      - if:
+          condition:
+            lambda: 'return id(ui_ready);'
+          then:
+            - it8951.update:
+                id: epaper_display
+                mode: DU
+
+time:
+  - platform: homeassistant
+    id: ha_time
+    timezone: Asia/Shanghai
+    on_time:
+      - minutes: '*'
+        seconds: 0
+        then:
+          - lambda: 'id(ui_dirty) = true;'
+
+sensor:
+  - platform: homeassistant
+    id: xiao_temp
+    entity_id: ${ha_temp_entity}
+    internal: true
+    on_value:
+      then:
+        - lambda: 'id(ui_dirty) = true;'
+
+  - platform: homeassistant
+    id: xiao_hum
+    entity_id: ${ha_hum_entity}
+    internal: true
+    on_value:
+      then:
+        - lambda: 'id(ui_dirty) = true;'
+
+interval:
+  - interval: 3s
+    then:
+      - if:
+          condition:
+            lambda: 'return id(ui_ready) && id(ui_dirty);'
+          then:
+            - lambda: 'id(ui_dirty) = false;'
+            - it8951.update:
+                id: epaper_display
+                mode: DU
+
+touchscreen:
+  - platform: gt911
+    id: e1003_touch
+    display: epaper_display
+    interrupt_pin: GPIO2
+    reset_pin: GPIO48
+    transform:
+      mirror_x: true
+    on_touch:
+      - lambda: |-
+          const int x = 1872 - touch.x;
+          const int y = touch.y;
+          ESP_LOGI("TOUCH", "raw=(%d,%d) ui=(%d,%d)", touch.x, touch.y, x, y);
+      # 刷新屏幕按钮 (x: 1580..1820, y: 30..120)
+      - if:
+          condition:
+            lambda: |-
+              const int x = 1872 - touch.x;
+              return x >= 1580 && x <= 1820 && touch.y >= 30 && touch.y <= 120;
+          then:
+            - script.execute: beep_short
+            - it8951.update:
+                id: epaper_display
+                mode: GC16
+      # 红灯常亮 (x: 80..480, y: 760..1020)
+      - if:
+          condition:
+            lambda: |-
+              const int x = 1872 - touch.x;
+              return x >= 80 && x <= 480 && touch.y >= 760 && touch.y <= 1020;
+          then:
+            - script.execute: beep_short
+            - lambda: |-
+                id(lamp_mode) = 1;
+                id(last_color_mode) = 1;
+                if (id(lamp_brightness) == 0) id(lamp_brightness) = 100;
+            - homeassistant.action:
+                action: button.press
+                data:
+                  entity_id: ${ha_btn_red}
+            - script.execute: refresh_du
+      # 绿/黄灯常亮 (x: 515..915, y: 760..1020)
+      - if:
+          condition:
+            lambda: |-
+              const int x = 1872 - touch.x;
+              return x >= 515 && x <= 915 && touch.y >= 760 && touch.y <= 1020;
+          then:
+            - script.execute: beep_short
+            - lambda: |-
+                id(lamp_mode) = 2;
+                id(last_color_mode) = 2;
+                if (id(lamp_brightness) == 0) id(lamp_brightness) = 100;
+            - homeassistant.action:
+                action: button.press
+                data:
+                  entity_id: ${ha_btn_green}
+            - script.execute: refresh_du
+      # 蓝灯常亮 (x: 950..1350, y: 760..1020)
+      - if:
+          condition:
+            lambda: |-
+              const int x = 1872 - touch.x;
+              return x >= 950 && x <= 1350 && touch.y >= 760 && touch.y <= 1020;
+          then:
+            - script.execute: beep_short
+            - lambda: |-
+                id(lamp_mode) = 3;
+                id(last_color_mode) = 3;
+                if (id(lamp_brightness) == 0) id(lamp_brightness) = 100;
+            - homeassistant.action:
+                action: button.press
+                data:
+                  entity_id: ${ha_btn_blue}
+            - script.execute: refresh_du
+      # 关灯 (x: 1385..1790, y: 760..1020)
+      - if:
+          condition:
+            lambda: |-
+              const int x = 1872 - touch.x;
+              return x >= 1385 && x <= 1790 && touch.y >= 760 && touch.y <= 1020;
+          then:
+            - script.execute: beep_short
+            - lambda: |-
+                id(lamp_mode) = 0;
+                id(lamp_brightness) = 0;
+            - homeassistant.action:
+                action: button.press
+                data:
+                  entity_id: ${ha_btn_off}
+            - script.execute: refresh_du
+      # 亮度调节 5 档 (y: 1130..1290): 0% / 25% / 50% / 75% / 100%
+      - if:
+          condition:
+            lambda: |-
+              const int x = 1872 - touch.x;
+              return x >= 80 && x <= 1790 && touch.y >= 1130 && touch.y <= 1290;
+          then:
+            - script.execute: beep_short
+            - lambda: |-
+                const int x = 1872 - touch.x;
+                int seg = (x - 80) * 5 / (1790 - 80);
+                if (seg < 0) seg = 0;
+                if (seg > 4) seg = 4;
+                const int levels[5] = {0, 25, 50, 75, 100};
+                id(lamp_brightness) = levels[seg];
+                if (seg == 0) {
+                  id(lamp_mode) = 0;
+                } else if (id(lamp_mode) == 0) {
+                  id(lamp_mode) = id(last_color_mode);
+                }
+            - if:
+                condition:
+                  lambda: 'return id(lamp_mode) == 0;'
+                then:
+                  - homeassistant.action:
+                      action: button.press
+                      data:
+                        entity_id: ${ha_btn_off}
+                else:
+                  - if:
+                      condition:
+                        lambda: 'return id(lamp_mode) == 1;'
+                      then:
+                        - homeassistant.action:
+                            action: button.press
+                            data:
+                              entity_id: ${ha_btn_red}
+                  - if:
+                      condition:
+                        lambda: 'return id(lamp_mode) == 2;'
+                      then:
+                        - homeassistant.action:
+                            action: button.press
+                            data:
+                              entity_id: ${ha_btn_green}
+                  - if:
+                      condition:
+                        lambda: 'return id(lamp_mode) == 3;'
+                      then:
+                        - homeassistant.action:
+                            action: button.press
+                            data:
+                              entity_id: ${ha_btn_blue}
+            - script.execute: refresh_du
+
+display:
+  - platform: it8951
+    id: epaper_display
+    spi_id: epaper_spi_bus
+    model: seeed-reterminal-e1003
+    update_interval: never
+    auto_clear_enabled: false
+    grayscale: true
+    dithering: false
+    update_mode: GC16
+    full_update_every: 60
+    transform:
+      mirror_x: true
+      mirror_y: false
+    lambda: |-
+      const Color BLACK = Color::BLACK;
+      const Color WHITE = Color::WHITE;
+      const Color G_LIGHT = Color(230, 230, 230);
+      const Color G_MID = Color(170, 170, 170);
+      const Color G_DARK = Color(70, 70, 70);
+
+      // 背景清白
+      it.fill(WHITE);
+
+      // 顶部标题栏
+      it.filled_rectangle(0, 0, 1872, 145, G_LIGHT);
+      it.filled_rectangle(0, 142, 1872, 4, BLACK);
+      it.printf(50, 38, id(font_title), BLACK, "M1 设备互联与智能管控 · 实时看板");
+
+      // 时钟
+      auto now = id(ha_time).now();
+      if (now.is_valid()) {
+        it.strftime(1540, 40, id(font_clock), BLACK, TextAlign::TOP_RIGHT, "%H:%M", now);
+      }
+
+      // 右上角刷新按钮
+      it.filled_rectangle(1580, 32, 240, 82, WHITE);
+      it.rectangle(1580, 32, 240, 82, BLACK);
+      it.rectangle(1581, 33, 238, 80, BLACK);
+      it.printf(1700, 73, id(font_cn_med), BLACK, TextAlign::CENTER, "刷新屏幕");
+
+      // ==================== 上半屏：实时温湿度卡片 ====================
+      // 左卡：温度
+      it.rectangle(50, 180, 860, 420, BLACK);
+      it.rectangle(51, 181, 858, 418, BLACK);
+      it.filled_rectangle(52, 182, 856, 76, G_LIGHT);
+      it.printf(85, 202, id(font_cn_med), BLACK, "现场温度 (XY-MD02 · 485)");
+
+      if (id(xiao_temp).has_state() && !isnan(id(xiao_temp).state)) {
+        it.printf(480, 395, id(font_num_huge), BLACK, TextAlign::CENTER, "%.1f °C", id(xiao_temp).state);
+        if (id(xiao_temp).state >= 28.0f) {
+          it.filled_rectangle(85, 515, 790, 62, BLACK);
+          it.printf(480, 546, id(font_cn_med), WHITE, TextAlign::CENTER, "状态: 高温告警 (>= 28.0°C)");
+        } else {
+          it.filled_rectangle(85, 515, 790, 62, G_LIGHT);
+          it.printf(480, 546, id(font_cn_med), BLACK, TextAlign::CENTER, "状态: 正常 · 实时同步");
+        }
+      } else {
+        it.printf(480, 395, id(font_num_huge), G_MID, TextAlign::CENTER, "--.- °C");
+        it.printf(480, 546, id(font_cn_med), G_DARK, TextAlign::CENTER, "等待同步 HA 温湿度数据...");
+      }
+
+      // 右卡：湿度
+      it.rectangle(962, 180, 860, 420, BLACK);
+      it.rectangle(963, 181, 858, 418, BLACK);
+      it.filled_rectangle(964, 182, 856, 76, G_LIGHT);
+      it.printf(997, 202, id(font_cn_med), BLACK, "现场湿度 (XY-MD02 · 485)");
+
+      if (id(xiao_hum).has_state() && !isnan(id(xiao_hum).state)) {
+        it.printf(1392, 395, id(font_num_huge), BLACK, TextAlign::CENTER, "%.1f %%", id(xiao_hum).state);
+        it.filled_rectangle(997, 515, 790, 62, G_LIGHT);
+        it.printf(1392, 546, id(font_cn_med), BLACK, TextAlign::CENTER, "状态: 实时同步 · 数据不出内网");
+      } else {
+        it.printf(1392, 395, id(font_num_huge), G_MID, TextAlign::CENTER, "--.- %%");
+        it.printf(1392, 546, id(font_cn_med), G_DARK, TextAlign::CENTER, "等待同步 HA 温湿度数据...");
+      }
+
+      // ==================== 下半屏：三色灯色盘与亮度控制 ====================
+      it.rectangle(50, 635, 1772, 720, BLACK);
+      it.rectangle(51, 636, 1770, 718, BLACK);
+      it.filled_rectangle(52, 637, 1768, 84, G_LIGHT);
+      it.printf(85, 660, id(font_cn_med), BLACK, "三色信号灯控制 (DN-100R3 · 地址 05) — 触控色盘与亮度调节");
+
+      const char *mode_txt = "关灯";
+      if (id(lamp_mode) == 1) mode_txt = "红灯常亮";
+      else if (id(lamp_mode) == 2) mode_txt = "绿/黄灯常亮";
+      else if (id(lamp_mode) == 3) mode_txt = "蓝灯常亮";
+      it.printf(1785, 660, id(font_cn_med), BLACK, TextAlign::TOP_RIGHT, "当前: %s | 亮度 %d%%", mode_txt, id(lamp_brightness));
+
+      // 第一行：4 个色盘触控大按钮
+      auto draw_color_btn = [&](int bx, int by, int bw, int bh, const char *label, bool active) {
+        it.filled_rectangle(bx, by, bw, bh, active ? BLACK : WHITE);
+        it.rectangle(bx, by, bw, bh, BLACK);
+        it.rectangle(bx + 1, by + 1, bw - 2, bh - 2, BLACK);
+        it.rectangle(bx + 2, by + 2, bw - 4, bh - 4, BLACK);
+        // 顶部灰阶色条装饰
+        it.filled_rectangle(bx + 16, by + 16, bw - 32, 22, active ? WHITE : G_DARK);
+        it.printf(bx + bw / 2, by + bh / 2 + 12, id(font_cn_big), active ? WHITE : BLACK, TextAlign::CENTER, "%s", label);
+      };
+
+      draw_color_btn(80,   760, 400, 260, "红灯常亮",    id(lamp_mode) == 1);
+      draw_color_btn(515,  760, 400, 260, "绿/黄灯常亮", id(lamp_mode) == 2);
+      draw_color_btn(950,  760, 400, 260, "蓝灯常亮",    id(lamp_mode) == 3);
+      draw_color_btn(1385, 760, 405, 260, "关灯",        id(lamp_mode) == 0);
+
+      // 第二行：亮度调节条 (0% / 25% / 50% / 75% / 100%)
+      it.printf(85, 1068, id(font_cn_med), BLACK, "亮度调节 (点击各档位快速切换，0%% 为关灯):");
+      const int levels[5] = {0, 25, 50, 75, 100};
+      const char *lvl_labels[5] = {"0% 关", "25%", "50%", "75%", "100%"};
+      int seg_w = 326;
+      int seg_gap = 20;
+      for (int i = 0; i < 5; i++) {
+        int sx = 80 + i * (seg_w + seg_gap);
+        bool selected = (id(lamp_brightness) == levels[i]);
+        bool filled = (levels[i] > 0 && id(lamp_brightness) >= levels[i]);
+        Color bg = selected ? BLACK : (filled ? G_MID : WHITE);
+        Color fg = selected ? WHITE : BLACK;
+        it.filled_rectangle(sx, 1130, seg_w, 160, bg);
+        it.rectangle(sx, 1130, seg_w, 160, BLACK);
+        it.rectangle(sx + 1, 1131, seg_w - 2, 158, BLACK);
+        it.printf(sx + seg_w / 2, 1210, id(font_cn_big), fg, TextAlign::CENTER, "%s", lvl_labels[i]);
+      }

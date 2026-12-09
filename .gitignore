@@ -1,0 +1,16 @@
+# Secrets & Credentials (NEVER commit)
+secrets.yaml
+**/secrets.yaml
+.env
+**/.env
+
+# Build & Cache artifacts
+.esphome/
+**/.esphome/
+firmware/e1003-ref/
+dist/
+__pycache__/
+**/__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

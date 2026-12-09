@@ -1,0 +1,39 @@
+﻿homeassistant:
+  auth_providers:
+    - type: trusted_networks
+      trusted_networks:
+        - 192.168.10.0/24
+        - 127.0.0.1
+      allow_bypass_login: true
+    - type: homeassistant
+
+
+# Loads default set of integrations. Do not remove.
+default_config:
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
+lovelace:
+  dashboards:
+    m1-control:
+      mode: yaml
+      title: M1 Control
+      icon: mdi:view-dashboard-variant
+      show_in_sidebar: true
+      filename: m1-control.yaml
+
+input_number:
+  m1_temp_alarm_threshold:
+    name: M1 温度报警阈值
+    min: 15
+    max: 45
+    step: 0.5
+    initial: 28
+    unit_of_measurement: "°C"
+    icon: mdi:thermometer-alert
